@@ -328,6 +328,36 @@ void test_others_active_count_includes_fired_not_paused_sibling(void) {
   TEST_ASSERT_EQUAL_INT(1, view_others_active_count(a, &s));
 }
 
+// --- view_row_number_max_w ---------------------------------------------
+// Widths are on-watch text measurements: a row holds a number up to 135px
+// and shares 129px between label and number. "19:54" is 125px at 42px and
+// 95px at 32px; "1:59:54" is 133px at 32px and 75px at LECO 20; "56:59:54"
+// is 90px at LECO 20. "Bread" is 29px, "Laundry" 40px, "I" 3px.
+
+void test_row_number_max_w_unlabeled_row_keeps_full_width(void) {
+  TEST_ASSERT_EQUAL_INT(135, view_row_number_max_w(135, 129, 0));
+}
+
+void test_row_number_max_w_long_label_reserves_the_minimum(void) {
+  int max_w = view_row_number_max_w(135, 129, 40);
+  TEST_ASSERT_EQUAL_INT(95, max_w);
+  TEST_ASSERT_TRUE(125 > max_w);  // "19:54" leaves the 42px font
+  TEST_ASSERT_TRUE(133 > max_w);  // "1:59:54" leaves the 32px font
+  TEST_ASSERT_TRUE(90 <= max_w);  // "56:59:54" keeps LECO 20
+}
+
+void test_row_number_max_w_short_label_reserves_only_its_own_width(void) {
+  TEST_ASSERT_EQUAL_INT(100, view_row_number_max_w(135, 129, 29));
+}
+
+void test_row_number_max_w_very_narrow_label_still_gets_a_drawable_width(void) {
+  TEST_ASSERT_EQUAL_INT(117, view_row_number_max_w(135, 129, 3));
+}
+
+void test_row_number_max_w_caret_narrows_the_span(void) {
+  TEST_ASSERT_EQUAL_INT(83, view_row_number_max_w(135, 117, 40));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_running_countdown_branch);
@@ -351,6 +381,11 @@ int main(void) {
   RUN_TEST(test_row_label_null_name_is_unlabeled);
   RUN_TEST(test_row_label_empty_name_is_unlabeled);
   RUN_TEST(test_row_label_named_timer_returns_name_unchanged);
+  RUN_TEST(test_row_number_max_w_unlabeled_row_keeps_full_width);
+  RUN_TEST(test_row_number_max_w_long_label_reserves_the_minimum);
+  RUN_TEST(test_row_number_max_w_short_label_reserves_only_its_own_width);
+  RUN_TEST(test_row_number_max_w_very_narrow_label_still_gets_a_drawable_width);
+  RUN_TEST(test_row_number_max_w_caret_narrows_the_span);
   RUN_TEST(test_home_value_size_xlarge_for_zero_and_one);
   RUN_TEST(test_home_value_size_large_for_two);
   RUN_TEST(test_home_value_size_medium_for_three_and_four);

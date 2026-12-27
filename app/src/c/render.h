@@ -275,7 +275,8 @@ typedef struct {
   GColor value_color;
   // NULL or "" (lib/view's view_row_label()) draws NO label text at all -- identity
   // via glyph + kind colour + magnitude only, matching an unnamed timer. Non-NULL/
-  // non-empty draws it as before -- a named timer's own name. Ignored
+  // non-empty draws it as before -- a named timer's own name. A label narrows the
+  // number's font where needed to stay legible (view_row_number_max_w). Ignored
   // when number_left_align is set (see below -- the two are mutually exclusive layouts).
   const char *label;
   const char *number;

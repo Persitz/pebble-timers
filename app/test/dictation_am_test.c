@@ -39,6 +39,7 @@
 #include "screen_voice.h"
 #include "testlog_am.h"
 #include "unity.h"
+#include "vibes_adapter.h"
 
 // Only for NL_TABLES_TOTAL, to size/reload the real vocabulary blob this
 // file's linked-in (not faked) lib/parse_nl.c needs -- see
@@ -70,6 +71,7 @@ FAKE_VOID_FUNC(screen_actions_apply_name, const char *);
 // screen_voice.h's own doc comment. nav_go_home_focus_voice_row() is not
 // referenced by this file, so no fake is declared for it.
 FAKE_VOID_FUNC(screen_voice_cancel_to_launcher);
+FAKE_VOID_FUNC(vibes_adapter_reject);
 
 // A dummy, never-dereferenced session handle (dictation_am.c only ever
 // compares it against NULL / passes it through) -- same convention as
@@ -108,6 +110,7 @@ static void reset_module(bool create_succeeds) {
   RESET_FAKE(screen_preset_actions_apply_name);
   RESET_FAKE(screen_actions_apply_name);
   RESET_FAKE(screen_voice_cancel_to_launcher);
+  RESET_FAKE(vibes_adapter_reject);
   FFF_RESET_HISTORY();
 
   dictation_session_create_fake.return_val = create_succeeds ? kSession : NULL;
@@ -724,6 +727,57 @@ void test_deinit_when_no_session_exists_does_not_call_destroy(void) {
   TEST_ASSERT_EQUAL_INT(0, dictation_session_destroy_fake.call_count);
 }
 
+// --- name scopes: failure feedback ------------------------------------------
+
+static const DictScope kNameScopes[] = {DICT_SCOPE_NAME, DICT_SCOPE_PRESET_NAME,
+                                        DICT_SCOPE_ACTIONS_NAME};
+#define NAME_SCOPE_COUNT (sizeof kNameScopes / sizeof kNameScopes[0])
+
+static void deliver_to_name_scope(DictScope scope, DictationSessionStatus status) {
+  reset_module(/*create_succeeds=*/true);
+  dictation_am_start(scope);
+  char text[] = "Bread";
+  registered_callback()(kSession, status, text, NULL);
+}
+
+void test_name_scope_failure_rejects_once(void) {
+  for (unsigned i = 0; i < NAME_SCOPE_COUNT; i++) {
+    deliver_to_name_scope(kNameScopes[i], DictationSessionStatusFailureConnectivityError);
+    TEST_ASSERT_EQUAL_INT(1, vibes_adapter_reject_fake.call_count);
+  }
+}
+
+void test_name_scope_cancel_is_silent(void) {
+  for (unsigned i = 0; i < NAME_SCOPE_COUNT; i++) {
+    deliver_to_name_scope(kNameScopes[i], DictationSessionStatusFailureTranscriptionRejected);
+    TEST_ASSERT_EQUAL_INT(0, vibes_adapter_reject_fake.call_count);
+  }
+}
+
+void test_name_scope_success_does_not_reject(void) {
+  for (unsigned i = 0; i < NAME_SCOPE_COUNT; i++) {
+    deliver_to_name_scope(kNameScopes[i], DictationSessionStatusSuccess);
+    TEST_ASSERT_EQUAL_INT(0, vibes_adapter_reject_fake.call_count);
+  }
+}
+
+void test_name_scope_create_failure_rejects_once(void) {
+  for (unsigned i = 0; i < NAME_SCOPE_COUNT; i++) {
+    reset_module(/*create_succeeds=*/false);
+    dictation_am_start(kNameScopes[i]);
+    TEST_ASSERT_EQUAL_INT(1, vibes_adapter_reject_fake.call_count);
+  }
+}
+
+void test_name_scope_start_failure_rejects_once(void) {
+  for (unsigned i = 0; i < NAME_SCOPE_COUNT; i++) {
+    reset_module(/*create_succeeds=*/true);
+    dictation_session_start_fake.return_val = DictationSessionStatusFailureInternalError;
+    dictation_am_start(kNameScopes[i]);
+    TEST_ASSERT_EQUAL_INT(1, vibes_adapter_reject_fake.call_count);
+  }
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_init_creates_session_and_configures_confirmation_off_error_dialogs_on);
@@ -760,5 +814,10 @@ int main(void) {
   RUN_TEST(test_a_stale_callback_after_cancel_is_never_actually_invoked_by_this_fake);
   RUN_TEST(test_deinit_destroys_the_session_and_a_later_start_recreates_it);
   RUN_TEST(test_deinit_when_no_session_exists_does_not_call_destroy);
+  RUN_TEST(test_name_scope_failure_rejects_once);
+  RUN_TEST(test_name_scope_cancel_is_silent);
+  RUN_TEST(test_name_scope_success_does_not_reject);
+  RUN_TEST(test_name_scope_create_failure_rejects_once);
+  RUN_TEST(test_name_scope_start_failure_rejects_once);
   return UNITY_END();
 }

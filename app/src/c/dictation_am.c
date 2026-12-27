@@ -22,6 +22,7 @@
 #include "screen_preset_actions.h"
 #include "screen_voice.h"
 #include "testlog_am.h"
+#include "vibes_adapter.h"
 
 // Sized for the longest expected phrase (a name + a duration clause) --
 // screen_voice.c's own VOICE_TRANSCRIPT_MAX is kept in sync with this value
@@ -65,10 +66,9 @@ static void deliver(int status, const char *transcript) {
   // it was launched from, and an ACTIONS_NAME-scope Rename re-dictation must
   // never disturb the ACTIONS menu it was launched from -- on Success the
   // transcript IS the name, taken verbatim (no parse_nl pass); on any OTHER
-  // status (cancelled, no speech, a synchronous start() failure, ...) this
-  // is a documented no-op for ALL THREE scopes: testlog the outcome to make
-  // it observable to automated tests, then leave the calling screen's held
-  // state exactly as it was.
+  // status the calling screen's held state stays as it was, for ALL THREE
+  // scopes: testlog the outcome and, unless the user cancelled, vibrate a
+  // reject.
   // This scope check must come BEFORE the generic non-Success branch below,
   // which would otherwise route a failure through
   // nav_go_home()/screen_voice_show_parse() and destroy that same
@@ -86,7 +86,10 @@ static void deliver(int status, const char *transcript) {
         screen_actions_apply_name(transcript);
       }
     } else {
-      testlog("dictation_outcome", outcome_tag(voice_outcome_for_status(status, false)));
+      VoiceOutcome outcome = voice_outcome_for_status(status, false);
+      testlog("dictation_outcome", outcome_tag(outcome));
+      // The screen does not change, so the vibe is the only sign of a failure.
+      if (outcome != VOICE_CANCELLED) vibes_adapter_reject();
     }
     return;
   }

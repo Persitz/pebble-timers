@@ -17,8 +17,9 @@ void vibes_adapter_alarm(bool is_repeat);
 // alarm Done/Keep-going) -- an eyes-free/gloved acknowledgement.
 void vibes_adapter_confirm(void);
 
-// A distinct "denied" double-pulse for a press that does nothing -- currently the HOME "+ New timer" footer at
-// MAX_TIMERS. Deliberately a different shape from both vibes_adapter_confirm
-// (one short pulse -- "it took") and the alarm patterns, so a user can tell
-// "nothing happened" from "it worked" without looking at the screen.
+// A distinct "denied" double-pulse for an action that does nothing, e.g. the
+// HOME "+ New timer" footer at MAX_TIMERS or a failed name dictation.
+// Deliberately a different shape from both vibes_adapter_confirm (one short
+// pulse -- "it took") and the alarm patterns, so a user can tell "nothing
+// happened" from "it worked" without looking at the screen.
 void vibes_adapter_reject(void);
