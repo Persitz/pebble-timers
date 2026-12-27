@@ -181,3 +181,11 @@ int view_others_active_count(int32_t cookie, const TimerStore *store);
 // `name`: NULL or "" means unnamed. Returns NULL for "no label," or `name`
 // unchanged otherwise.
 const char *view_row_label(const char *name);
+
+// Widest number a row may draw and still leave its label legible.
+// `number_max_w`: the widest number the row can hold at all. `label_span_w`:
+// width shared by the label and the number. `label_w`: the label's natural
+// width, 0 for no label. A label claims its own width, up to
+// VIEW_ROW_LABEL_MIN_W.
+#define VIEW_ROW_LABEL_MIN_W 34
+int view_row_number_max_w(int number_max_w, int label_span_w, int label_w);

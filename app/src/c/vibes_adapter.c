@@ -18,6 +18,9 @@ void vibes_adapter_alarm(bool is_repeat) {
                                               .num_segments = ARRAY_LENGTH(kRepeatPattern)}
                              : (VibePattern){.durations = kCountdownPattern,
                                               .num_segments = ARRAY_LENGTH(kCountdownPattern)};
+  // The SDK ignores a new request while a vibe is running, so stop any feedback
+  // pulse first: an alarm must never be dropped.
+  vibes_cancel();
   vibes_enqueue_custom_pattern(pattern);
   testlog("vibe", is_repeat ? "repeatAlarm" : "countdownAlarm");
 }

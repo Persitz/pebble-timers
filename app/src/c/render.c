@@ -13,6 +13,7 @@
 // screen() below calls gallery_click_config_provider() under GALLERY_MODE.
 #include "gallery.h"
 #include "lib/format.h"
+#include "lib/view.h"
 
 #define CLOCK_PAD_X 13
 #define CLOCK_PAD_TOP 10
@@ -833,6 +834,9 @@ void render_floating_strip(GContext *ctx, GRect bounds, GColor color, TimerKind 
 // EVERY render_row() caller uniformly, regardless of which font tier it
 // originally asked for.
 #define ROW_NUMBER_MAX_W (RENDER_CONTENT_W - ROW_GLYPH_COL_W - ROW_PILL_PAD_X)
+#define ROW_LABEL_NUMBER_GAP 6
+// Width shared by the label and the right-aligned number.
+#define ROW_LABEL_SPAN_W (ROW_NUMBER_MAX_W - ROW_LABEL_NUMBER_GAP)
 #define ROW_BAR_H 4
 #define ROW_BAR_BOTTOM_PAD 2  // gap between the draining bar's bottom edge and the row's own bottom
 #define ROW_NUMBER_BAR_GAP 3  // min gap between number box bottom and draining bar top
@@ -1030,15 +1034,22 @@ void render_row(GContext *ctx, GRect cell_bounds, const RenderRowSpec *spec) {
   // label allowance, which let the number overlap mid-word into "Countdown"
   // once the font grew.
   int16_t number_right = (int16_t)(pill.origin.x + pill.size.w - ROW_PILL_PAD_X);
-  // fit_row_number_font() (above) picks whichever font in its ladder both
-  // (a) is no larger than the caller's own spec->number_font and (b) keeps
-  // the number's natural width within ROW_NUMBER_MAX_W (the width left after
-  // the glyph column) -- applied HERE, unconditionally, for every
-  // render_row() caller, not just the one HOME count-tier this was
-  // originally special-cased for. A number that already fits at the
-  // caller's own font is returned unchanged (verified: the ladder search
-  // starts AT that font).
-  GFont number_font = fit_row_number_font(spec->number, spec->number_font, ROW_NUMBER_MAX_W, h);
+  // The label is measured first because it limits the number's width: a
+  // labelled row steps its number down the font ladder rather than squeeze the
+  // label out. The measuring box is wider than any legal name, so the height is
+  // one line; reused below, it makes a clamped width truncate instead of wrap.
+  bool has_label = spec->label != NULL && spec->label[0] != '\0';
+  GFont label_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+  GSize label_size = GSize(0, 0);
+  if (has_label) {
+    label_size = graphics_text_layout_get_content_size(
+        spec->label, label_font, GRect(0, 0, 1000, h), GTextOverflowModeFill, GTextAlignmentLeft);
+  }
+  int16_t prefix_w = (spec->number_prefix == VIEW_PREFIX_CARET) ? ROW_PREFIX_RESERVE_W : 0;
+  GFont number_font = fit_row_number_font(
+      spec->number, spec->number_font,
+      (int16_t)view_row_number_max_w(ROW_NUMBER_MAX_W, ROW_LABEL_SPAN_W - prefix_w, label_size.w),
+      h);
   GSize num_size = graphics_text_layout_get_content_size(
       spec->number, number_font, GRect(0, 0, RENDER_CONTENT_W, h), GTextOverflowModeFill,
       GTextAlignmentLeft);
@@ -1074,54 +1085,15 @@ void render_row(GContext *ctx, GRect cell_bounds, const RenderRowSpec *spec) {
 
   GRect number_rect = GRect(number_left, number_y, (int16_t)(num_size.w + 2), num_size.h);
 
-  // NULL/"" (lib/view's view_row_label()) draws no label text at all --
-  // an unnamed timer's identity is glyph + kind colour + magnitude only.
-  // Skipping the whole measure-and-draw block (rather than drawing an
-  // empty string) also sidesteps feeding
-  // graphics_text_layout_get_content_size/graphics_draw_text a NULL
-  // pointer.
-  // At the XLARGE tier a wide numeral can push number_left before where
-  // the label would even start (ox+ROW_LABEL_X) -- an unconditional 20px
-  // floor would force a label rect there anyway, which visually collides
-  // with the kind glyph/leading digit (a genuinely illegible overlap, not
-  // just a short label). There is no honest room for a label in that case,
-  // so this skips the whole label draw rather than forcing a floored width
-  // that overlaps the number -- fit_row_number_font()'s shrink-to-fit
-  // (above) already reclaims most of this width back for the common
-  // 10h+long-name case, but this guard is the backstop for whatever
-  // collision remains (a sufficiently long name at any numeral width) --
-  // fixing the rect, not just the one numeral-width symptom.
+  // An unnamed row (lib/view's view_row_label()) draws no label: its identity
+  // is glyph + kind colour + magnitude.
   //
-  // The label must clear the CARET PREFIX's own left reach too, not just
-  // number_left itself -- the ringing list (the only caller passing
-  // VIEW_PREFIX_CARET) draws that caret's leftmost pixel at
-  // number_left - ROW_PREFIX_RESERVE_W (see that constant's own doc comment),
-  // which is FURTHER LEFT than number_left by 12px -- the previous fixed "-6"
-  // gap left the caret's own leftmost 6px painting directly over the label's
-  // allowed rect for any name long enough to reach it. `cluster_left` is the
-  // single left edge the label must clear, covering the caret (when present)
-  // plus the number together.
-  int16_t cluster_left = number_left;
-  if (spec->number_prefix == VIEW_PREFIX_CARET) {
-    cluster_left = (int16_t)(cluster_left - ROW_PREFIX_RESERVE_W);
-  }
-  int16_t label_max_w = (int16_t)(cluster_left - 6 - (ox + ROW_LABEL_X));
-  if (spec->label != NULL && spec->label[0] != '\0' && label_max_w >= 12) {
-    GFont label_font = fonts_get_system_font(FONT_KEY_GOTHIC_14);
-    // Measure the label's natural SINGLE-LINE height using a generously wide
-    // box (independent of label_max_w) -- measuring with the narrow clamped
-    // width instead would let GTextOverflowModeFill word-WRAP the label
-    // across multiple lines ("Countdown" -> "Cou/ntdo/wn") to compute its
-    // size, and a draw rect tall enough to fit that wrap renders it wrapped
-    // instead of the intended single-line ellipsis (observed with the wider
-    // 42px numeral). The draw rect below reuses this single-line height but
-    // the CLAMPED width, so GTextOverflowModeTrailingEllipsis has no
-    // vertical room to wrap into and truncates on one line instead -- kept
-    // as a defensive fallback even though named-timer names are short by
-    // construction and aren't expected to ever hit it (see view_row_label's
-    // own doc).
-    GSize label_size = graphics_text_layout_get_content_size(
-        spec->label, label_font, GRect(0, 0, 200, h), GTextOverflowModeFill, GTextAlignmentLeft);
+  // The label must clear the number and, on the ringing list, the caret to its
+  // left (ROW_PREFIX_RESERVE_W). With no room left it is skipped rather than
+  // drawn over the glyph or the number.
+  int16_t label_max_w =
+      (int16_t)(number_left - prefix_w - ROW_LABEL_NUMBER_GAP - (ox + ROW_LABEL_X));
+  if (has_label && label_max_w >= 12) {
     int16_t label_y = (int16_t)(oy + (h - label_size.h) / 2);
     GColor label_color = cursor ? GColorWhite : RENDER_COLOR_LABEL;
     GRect label_rect = GRect((int16_t)(ox + ROW_LABEL_X), label_y, label_max_w, label_size.h);

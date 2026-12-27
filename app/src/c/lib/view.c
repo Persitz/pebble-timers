@@ -78,6 +78,15 @@ const char *view_row_label(const char *name) {
   return name;
 }
 
+int view_row_number_max_w(int number_max_w, int label_span_w, int label_w) {
+  if (label_w <= 0) return number_max_w;
+  // 12 is the narrowest label rect render_row() draws.
+  int reserve = label_w < 12 ? 12 : label_w;
+  if (reserve > VIEW_ROW_LABEL_MIN_W) reserve = VIEW_ROW_LABEL_MIN_W;
+  int max_w = label_span_w - reserve;
+  return max_w < number_max_w ? max_w : number_max_w;
+}
+
 int view_others_active_count(int32_t cookie, const TimerStore *store) {
   int count = 0;
   for (int i = 0; i < store->count; i++) {

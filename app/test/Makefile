@@ -128,6 +128,12 @@ build/persist_kind_adapter_test: persist_kind_adapter_test.c $(ADAPTER_DIR)/pers
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(ADAPTER_DEFS) -I$(FAKES_DIR) -I$(ADAPTER_DIR) $(INCLUDES) $^ -o $@
 
+# vibes_adapter.c's alarm-over-feedback priority, against a fake Vibes surface
+# defined in the test file.
+build/vibes_adapter_test: vibes_adapter_test.c $(ADAPTER_DIR)/vibes_adapter.c $(UNITY_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(ADAPTER_DEFS) -I$(FAKES_DIR) -I$(ADAPTER_DIR) $(INCLUDES) $^ -o $@
+
 test: $(BINS)
 	@status=0; \
 	for bin in $(BINS); do \

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Herman Persitz
 
-// Minimal host-side stand-in for <pebble.h>, covering ONLY the AppMessage /
-// AppTimer / click-config / Dictation surface that src/c/testlog_am.c,
-// src/c/hold.c, src/c/input_guard.c, and src/c/dictation_am.c actually call.
-// NOT a general pebble.h shim -- built specifically to let these adapter
-// files (normally excluded from the host test build's lib/-only purity rule)
-// compile against FFF fakes, for testlog_am's self-driven retry path,
-// hold.c's up-event-past-threshold fire, input_guard.c's settling window,
-// and dictation_am.c's session lifecycle. See
-// test/testlog_am_test.c / test/hold_test.c / test/input_guard_test.c /
-// test/dictation_am_test.c and test/Makefile's dedicated rules for each.
+// Minimal host-side stand-in for <pebble.h>, covering ONLY the SDK surface
+// that the unit-tested adapter files in src/c/ actually call. NOT a general
+// pebble.h shim -- it exists so those files (normally excluded from the host
+// build's lib/-only purity rule) compile against fakes. test/Makefile's
+// explicit adapter rules are the authoritative list of its users.
 //
 // Deliberately NOT a byte-for-byte subset of the real SDK header -- just
 // enough matching declarations (names, signatures, the values these modules
@@ -170,3 +165,16 @@ DictationSessionStatus dictation_session_start(DictationSession *session);
 DictationSessionStatus dictation_session_stop(DictationSession *session);
 void dictation_session_enable_confirmation(DictationSession *session, bool is_enabled);
 void dictation_session_enable_error_dialogs(DictationSession *session, bool is_enabled);
+
+// -- Vibes (vibes_adapter.c only) -----------------------------------------------
+
+#define ARRAY_LENGTH(a) (sizeof(a) / sizeof((a)[0]))
+
+typedef struct {
+  const uint32_t *durations;
+  uint32_t num_segments;
+} VibePattern;
+
+void vibes_enqueue_custom_pattern(VibePattern pattern);
+void vibes_short_pulse(void);
+void vibes_cancel(void);
